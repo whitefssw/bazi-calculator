@@ -24,8 +24,8 @@
 ### 安装方法
 
 ```bash
-# 克隆仓库（请替换为实际仓库地址）
-git clone https://github.com/yourusername/bazi-calculator.git
+# 克隆仓库
+git clone https://github.com/whitefssw/bazi-calculator.git
 cd bazi-calculator
 
 # 安装依赖
@@ -97,19 +97,21 @@ Web界面功能：
 ### 文件结构
 
 ```
-bazi-program/
-├── bazi_calculator.py      # 核心计算器（10个模块，81KB）
+bazi-calculator/
+├── bazi_calculator.py      # 核心计算器（10个模块）
 ├── bazi_core.py            # 核心数据结构（天干、地支、五行、十神等）
-├── bazi_ui_multi.py       # Web界面（Gradio，中英文双语，14KB）
-├── city_data.py           # 城市坐标数据（500+城市，213KB）
+├── jieqi.py                # 节气计算（Meeus 太阳视黄经算法，纯 math）
+├── bazi_ui_multi.py        # Web界面（Gradio，中英文双语）
+├── city_data.py            # 城市坐标数据（500+城市）
 ├── requirements.txt        # 项目依赖（gradio、lunarcalendar）
-├── famous_people_1000.json # 名人验证数据（80KB）
-├── test_optimization.py   # 优化测试脚本（2.7KB）
-├── validate_bazi_1000.py  # 批量验证脚本（15KB）
-├── README.md              # 项目说明文档（本文件）
-├── data/                  # 数据目录
-├── modules/              # 模块目录
-└── utils/                # 工具目录
+├── day_gan_zhi_lookup_final.csv  # 日柱查表（备用交叉校验，非运行时依赖）
+├── test_fixes.py           # 6项核心修复的回归测试（pytest 可跑）
+├── test_optimization.py    # 格局优化测试
+├── validate_bazi_1000.py   # 批量验证脚本（需自备 famous_people_1000.json）
+├── verify_day.py           # 日柱算法独立验证脚本（工作区根目录）
+├── IMPROVEMENTS.md         # 审查与修复记录
+├── README.md               # 项目说明文档（本文件）
+└── LICENSE                 # MIT 许可证
 ```
 
 ### 理论基础
@@ -194,8 +196,8 @@ Bazi Calculator is a professional Chinese astrology (Bazi) calculation tool that
 ### Installation
 
 ```bash
-# Clone the repository (please replace with actual repository URL)
-git clone https://github.com/yourusername/bazi-calculator.git
+# Clone the repository
+git clone https://github.com/whitefssw/bazi-calculator.git
 cd bazi-calculator
 
 # Install dependencies
@@ -267,19 +269,20 @@ Batch validation using 1000 famous people data:
 ### File Structure
 
 ```
-bazi-program/
-├── bazi_calculator.py      # Core calculator (10 modules, 81KB)
-├── bazi_core.py            # Core data structures (heavenly stems, earthly branches, five elements, ten gods, etc.)
-├── bazi_ui_multi.py       # Web interface (Gradio, bilingual Chinese-English, 14KB)
-├── city_data.py           # City coordinate data (500+ cities, 213KB)
-├── requirements.txt        # Project dependencies (gradio, lunarcalendar)
-├── famous_people_1000.json # Celebrity validation data (80KB)
-├── test_optimization.py   # Optimization test script (2.7KB)
-├── validate_bazi_1000.py  # Batch validation script (15KB)
-├── README.md              # Project documentation (this file)
-├── data/                  # Data directory
-├── modules/              # Modules directory
-└── utils/                # Utilities directory
+bazi-calculator/
+├── bazi_calculator.py      # Core calculator (10 modules)
+├── bazi_core.py            # Core data structures (stems, branches, five elements, ten gods)
+├── jieqi.py                # Solar-term calculation (Meeus algorithm, pure math)
+├── bazi_ui_multi.py        # Web interface (Gradio, bilingual)
+├── city_data.py            # City coordinate data (500+ cities)
+├── requirements.txt        # Dependencies (gradio, lunarcalendar)
+├── day_gan_zhi_lookup_final.csv  # Day-pillar lookup table (backup cross-check, not runtime dependency)
+├── test_fixes.py           # Regression tests for the 6 core fixes (pytest-compatible)
+├── test_optimization.py    # Pattern optimization test
+├── validate_bazi_1000.py   # Batch validation (requires your own famous_people_1000.json)
+├── IMPROVEMENTS.md         # Audit & fix record
+├── README.md               # Project documentation (this file)
+└── LICENSE                 # MIT License
 ```
 
 ### Theoretical Foundation
