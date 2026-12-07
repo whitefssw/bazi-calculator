@@ -7,8 +7,12 @@ import json
 from datetime import datetime, timedelta, timezone, date
 from typing import Dict, List, Tuple, Optional
 
-import lunarcalendar
-from lunarcalendar import Converter, Solar, Lunar  # noqa
+try:
+    import lunarcalendar
+    from lunarcalendar import Converter, Solar, Lunar  # noqa
+except ImportError:  # 可选依赖：节气改用内置 jieqi 模块，不强依赖 lunarcalendar
+    lunarcalendar = None
+    Converter = Solar = Lunar = None
 
 # 导入核心数据
 from bazi_core import (
@@ -17,6 +21,8 @@ from bazi_core import (
     ZHI_CHONG, ZHI_LIU_HE, ZHI_SAN_HE, GAN_WU_HE, SHEN_SHA,
     ZHI_CANG_GAN_WEIGHT
 )
+# 修复1/2：改用基于太阳视黄经的精确节气计算（替代写死日期）
+from jieqi import get_yue_zhi, get_year_gan_zhi, solar_term_local
 
 # ========== 节气 → 月令地支映射 ==========
 # 寅月: 立春~惊蛰, 卯月: 惊蛰~清明, 辰月: 清明~立夏
@@ -150,32 +156,23 @@ SHI_CHEN_ZHI = [
 ]
 
 
-def get_gan_zhi_year(d: date) -> Tuple[str, str]:
-    """年柱：以立春为界"""
-    # 立春通常在2月4日前后，如果在立春前则算上一年
-    lunar_date = Converter.Solar2Lunar(Solar(d.year, d.month, d.day))
-    # 使用简化判断：2月4日之前算上一年
-    if d.month < 2 or (d.month == 2 and d.day < 4):
-        target_year = d.year - 1
-    else:
-        target_year = d.year
+def get_gan_zhi_year(d: date, hour: int = 12, minute: int = 0) -> Tuple[str, str]:
+    """年柱：以立春交节时刻为界（修复2：不再写死 2 月 4 日）。
 
-    gan_idx = (target_year - 4) % 10
-    zhi_idx = (target_year - 4) % 12
-    return TIAN_GAN[gan_idx], DI_ZHI[zhi_idx]
+    传入出生时刻用于临界日判定；若只给日期，默认按当日 12:00 估算。
+    """
+    dt = datetime(d.year, d.month, d.day, hour, minute)
+    return get_year_gan_zhi(dt)
 
 
-def get_month_zhi(d: date) -> str:
-    """根据日期判断月令地支（按节气）"""
-    # 使用 lunarcalendar 获取节气
-    try:
-        solar_obj = Solar(d.year, d.month, d.day)
-        # lunarcalendar 的节气信息
-        # 简化：直接根据月份+日期近似判断
-        # 精确计算需要查节气时间表
-        return _get_month_zhi_by_approx(d.month, d.day)
-    except Exception:
-        return _get_month_zhi_by_approx(d.month, d.day)
+def get_month_zhi(d: date, hour: int = 12, minute: int = 0) -> str:
+    """月令地支：按 12 个「节」的精确交节时刻判定（修复1）。
+
+    传入出生时刻用于临界日判定；若只给日期，默认按当日 12:00 估算。
+    原实现把节气日期写死（立春=2/4 等），临界日会错月柱。
+    """
+    dt = datetime(d.year, d.month, d.day, hour, minute)
+    return get_yue_zhi(dt)
 
 
 def _get_month_zhi_by_approx(month: int, day: int) -> str:
@@ -222,11 +219,24 @@ def get_month_gan(year_gan: str, month_zhi: str) -> str:
 
 
 def get_day_gan_zhi(d: date) -> Tuple[str, str]:
-    """日柱：使用 known base date 计算"""
-    # 已知：1900-01-01 为 甲子日 是错误的
-    # 正确基准：已知 2024-01-01 为 癸卯日（查万年历确认）
-    # 更好的方法：使用公式计算
-    return _calc_day_gan_zhi(d.year, d.month, d.day)
+    """日柱：公式计算 + 可选 CSV 交叉校验（修复12）。
+
+    注释更正：2024-01-01 是甲子日（癸卯是 2024 年干支，非日柱）。
+    公式已通过独立 JDN 算法验证，CSV 仅作可选交叉校验。
+    """
+    gan, zhi = _calc_day_gan_zhi(d.year, d.month, d.day)
+    try:
+        from day_lookup import cross_check_day
+        checked, consistent, table_value = cross_check_day(d.year, d.month, d.day, gan + zhi)
+        if checked and not consistent:
+            import warnings
+            warnings.warn(
+                f"日柱查表与公式不一致: {d} 公式={gan + zhi} 查表={table_value}，"
+                "请以权威万年历为准。"
+            )
+    except Exception:
+        pass  # 交叉校验失败不影响主流程
+    return gan, zhi
 
 
 def _calc_day_gan_zhi(year: int, month: int, day: int) -> Tuple[str, str]:
@@ -325,27 +335,39 @@ class BaziCalculator:
         《三命通会》："时辰不准，祸福差之千里。"
         """
         # 经度差时差（每度4分钟）
-        lon_diff = self.birthplace_lon - 116.4  # 北京经度基准
-        time_diff_seconds = int(lon_diff * 240)  # 秒
+        # 修复6b：北京时间标准子午线是东经 120°，不是 116.4（后者只是北京地理经度）。
+        lon_diff = self.birthplace_lon - 120.0
+        time_diff_seconds = int(lon_diff * 240)  # 每度 4 分钟 = 240 秒
 
         true_time = self.birth_datetime + timedelta(seconds=time_diff_seconds)
 
-        # 平太阳时修正（均时差，简化：±16分钟内）
-        # 精确计算需要天文算法，此处用近似值
-        equation_of_time = -self._get_approx_equation_of_time(self.month, self.day)
+        # 均时差修正（修复7：NOAA 天文公式，真太阳时 = 平太阳时 + EoT）
+        # EoT 定义为「真太阳时 - 平太阳时」，直接相加，不再加负号。
+        equation_of_time = self._get_approx_equation_of_time(self.month, self.day)
         true_time += timedelta(minutes=equation_of_time)
 
         self.true_solar_time = true_time
         return true_time
 
-    def _get_approx_equation_of_time(self, month: int, day: int) -> float:
-        """近似均时差（分钟）"""
-        # 简化模型：均时差在年内呈正弦变化
-        # 最大值约+16分钟（11月），最小值约-14分钟（2月）
-        day_of_year = (datetime(2024, month, day) - datetime(2024, 1, 1)).days
+    def _get_approx_equation_of_time(self, month: int, day: int, year: int = None) -> float:
+        """均时差 EoT（分钟）：NOAA 天文公式（修复7）。
+
+        真太阳时 = 平太阳时 + 均时差。EoT 年内变化不是纯正弦
+        （一年有两个峰两个谷，2月约-14分、11月约+16分），
+        用 NOAA 的简化算法可把误差从 ±数分钟降到 ±1 分钟内。
+        """
         import math
-        eot = 14.5 * math.sin(2 * math.pi * (day_of_year - 80) / 365)
-        return round(eot, 1)
+        year = year or self.year
+        # 当年天数（闰年 366）
+        is_leap = (year % 4 == 0 and year % 100 != 0) or (year % 400 == 0)
+        days_in_year = 366 if is_leap else 365
+        n = (datetime(year, month, day) - datetime(year, 1, 1)).days + 1
+        gamma = 2 * math.pi / days_in_year * (n - 1 + (self.hour - 12) / 24)
+        eot = (229.18 * (0.000075 + 0.001868 * math.cos(gamma)
+                         - 0.032077 * math.sin(gamma)
+                         - 0.014615 * math.cos(2 * gamma)
+                         - 0.040849 * math.sin(2 * gamma)))
+        return round(eot, 2)
 
     # ========== 模块2：四柱排盘 ==========
     def calculate_pillars(self) -> Dict:
@@ -362,10 +384,10 @@ class BaziCalculator:
         true_hour = true_dt.hour
         true_minute = true_dt.minute
 
-        # 年柱
-        year_gz = get_gan_zhi_year(true_date)
-        # 月柱
-        month_zhi = get_month_zhi(true_date)
+        # 年柱（以立春交节时刻为界，传入真太阳时时刻）
+        year_gz = get_gan_zhi_year(true_date, true_hour, true_minute)
+        # 月柱（按 12 节精确交节时刻判定，传入真太阳时时刻）
+        month_zhi = get_month_zhi(true_date, true_hour, true_minute)
         month_gan = get_month_gan(year_gz[0], month_zhi)
         month_gz = (month_gan, month_zhi)
         # 日柱
@@ -1010,9 +1032,11 @@ class BaziCalculator:
             yong_shen = [ke_day, WU_XING_SHENG.get(day_wu_xing, ""), day_wu_xing]
             ji_shen = []
 
-        self.yong_shen = list(set([e for e in yong_shen if e and e != ""]))
-        self.ji_shen = list(set([e for e in ji_shen if e and e != ""]))
-        self.xi_shen = list(set(yong_shen + xi_shen))
+        # 修复4：保序去重（原 list(set(...)) 导致顺序随 hash seed 变化，
+        # 吉方/吉色取 [0] 会漂移）。dict.fromkeys 保留首次出现顺序。
+        self.yong_shen = list(dict.fromkeys([e for e in yong_shen if e and e != ""]))
+        self.ji_shen = list(dict.fromkeys([e for e in ji_shen if e and e != ""]))
+        self.xi_shen = list(dict.fromkeys([e for e in yong_shen + xi_shen if e]))
 
         return {
             "用神": self.yong_shen,
@@ -1173,9 +1197,9 @@ class BaziCalculator:
         shen_sha_set = set()
 
         # === 年干神煞 ===
-        # 天乙贵人
+        # 天乙贵人（修复6a：查全四柱地支，原先只查年支/日支漏掉月支时支）
         tianyi_list = SHEN_SHA["天乙贵人"].get(day_gan, [])
-        if year_zhi in tianyi_list or day_zhi in tianyi_list:
+        if any(z in tianyi_list for z in all_zhis):
             shen_sha_set.add("天乙贵人")
         # 太极贵人
         taiji_list = SHEN_SHA.get("太极贵人", {}).get(year_gan, [])
@@ -1279,19 +1303,14 @@ class BaziCalculator:
         else:
             direction = -1  # 逆排
 
-        # 起运年龄计算（基于阴阳年性别）
-        # 传统公式：阳男阴女顺排，阴男阳女逆排
-        # 参考：阳年(甲丙戊庚壬)起运3-6岁，阴年(乙丁己辛癸)起运5-9岁
-        # 根据样本调整：阳男约4岁，阴男约6岁，阳女约6岁，阴女约8岁
-        yin_years = {"乙", "丁", "己", "辛", "癸"}
-        is_yin_year = year_gan in yin_years
-        
-        if (is_yang_year and self.gender == "男") or (not is_yang_year and self.gender == "女"):
-            # 顺排
-            start_age = 5 if is_yin_year else 4
-        else:
-            # 逆排
-            start_age = 7 if is_yang_year else 6
+        # 起运年龄：传统算法——顺排数到下一「节」，逆排数到上一「节」，
+        # 3 天 = 1 岁，1 天 = 4 个月（修复3，替代原先的拍脑袋拟合值）。
+        from jieqi import days_to_jie, day_to_sui
+        birth_dt = self.true_solar_time or self.birth_datetime
+        days = days_to_jie(birth_dt, direction)
+        sui = day_to_sui(days)                  # 例：9.6 天 -> 3.2 岁
+        start_age = int(sui)                    # 整岁起运
+        start_months = int(round((sui - start_age) * 12))  # 余数换算月
 
         month_gan_idx = TIAN_GAN.index(month_gan)
         month_zhi_idx = DI_ZHI.index(month_zhi)
@@ -1303,11 +1322,12 @@ class BaziCalculator:
             new_zhi_idx = (month_zhi_idx + offset) % 12
             age_start = start_age + i * 10
             age_end = age_start + 9
+            age_label = (f"{age_start}岁{start_months}个月" if start_months else f"{age_start}岁")
 
             da_yun.append({
                 "步数": i + 1,
                 "大运": f"{TIAN_GAN[new_gan_idx]}{DI_ZHI[new_zhi_idx]}",
-                "年龄": f"{age_start}-{age_end}岁",
+                "年龄": f"{age_label}-{age_end}岁",
                 "天干": TIAN_GAN[new_gan_idx],
                 "地支": DI_ZHI[new_zhi_idx],
                 "干支五行": [WU_XING[TIAN_GAN[new_gan_idx]], ZHI_WU_XING[DI_ZHI[new_zhi_idx]]]
@@ -1556,21 +1576,38 @@ class BaziCalculator:
             return f"注意{', '.join(organ[e] for e in weak)}健康。"
         return "身体健康，无大碍。"
 
-    def _judge_ji_fang(self) -> str:
+    def _yongshen_wuxing(self):
+        """修复8：把用神首项统一成五行。
+
+        用神在不同格局分支里可能是天干（如『甲』）或五行（如『木』）。
+        吉方/吉色只认五行，故在此归一：天干→其五行，五行→自身。
+        """
         if not self.yong_shen:
+            return None
+        first = self.yong_shen[0]
+        if first in WU_XING:            # 天干 -> 五行
+            return WU_XING[first]
+        if first in ["金", "木", "水", "火", "土"]:  # 已是五行
+            return first
+        return None
+
+    def _judge_ji_fang(self) -> str:
+        element = self._yongshen_wuxing()
+        if element is None:
             return "中央"
-        if self.yong_shen[0] in ["金", "水"]:
+        if element in ["金", "水"]:
             return "西方、北方"
-        elif self.yong_shen[0] in ["木", "火"]:
+        elif element in ["木", "火"]:
             return "东方、南方"
         return "中央、西南方"
 
     def _judge_ji_se(self) -> str:
-        if not self.yong_shen:
+        element = self._yongshen_wuxing()
+        if element is None:
             return "黄"
-        if self.yong_shen[0] in ["金", "水"]:
+        if element in ["金", "水"]:
             return "白色、金色、银色、黑色、蓝色"
-        elif self.yong_shen[0] in ["木", "火"]:
+        elif element in ["木", "火"]:
             return "绿色、青色、红色、紫色"
         return "黄色、棕色"
 
@@ -1625,20 +1662,22 @@ class BaziCalculator:
         return "Good health, no major issues."
 
     def _judge_ji_fang_en(self) -> str:
-        if not self.yong_shen:
+        element = self._yongshen_wuxing()
+        if element is None:
             return "Center"
-        if self.yong_shen[0] in ["金", "水"]:
+        if element in ["金", "水"]:
             return "West, North"
-        elif self.yong_shen[0] in ["木", "火"]:
+        elif element in ["木", "火"]:
             return "East, South"
         return "Center, Southwest"
 
     def _judge_ji_se_en(self) -> str:
-        if not self.yong_shen:
+        element = self._yongshen_wuxing()
+        if element is None:
             return "Yellow"
-        if self.yong_shen[0] in ["金", "水"]:
+        if element in ["金", "水"]:
             return "White, Gold, Silver, Black, Blue"
-        elif self.yong_shen[0] in ["木", "火"]:
+        elif element in ["木", "火"]:
             return "Green, Cyan, Red, Purple"
         return "Yellow, Brown"
 
