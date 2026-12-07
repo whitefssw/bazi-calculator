@@ -6,6 +6,7 @@
 
 import gradio as gr
 from bazi_calculator import BaziCalculator
+from ui_helpers import format_all
 from city_data import (
     ALL_CITIES, CITY_REGIONS, get_city_bilingual_name, get_city_regions_bilingual,
     get_continents, get_countries_by_continent, get_cities_by_continent_country,
@@ -32,6 +33,7 @@ LANG_EN = {
     "calculate": "🧭 Calculate",
     "ming_shu": "BaZi Report",
     "liu_nian": "Yearly Analysis",
+    "fix_details": "Correction Details (True Solar Time / Da Yun / Fixes)",
     "language": "Language",
     "chinese": "中文",
     "english": "English",
@@ -63,6 +65,7 @@ LANG_ZH = {
     "calculate": "🧭 排盘",
     "ming_shu": "命书",
     "liu_nian": "流年分析",
+    "fix_details": "修正详情（真太阳时 / 大运 / 修复标记）",
     "language": "语言",
     "chinese": "中文",
     "english": "English",
@@ -110,11 +113,14 @@ def calculate_bazi(year, month, day, hour, minute, gender, continent, country, c
             for ln in liu_nian:
                 liu_nian_text += f"{ln['年份']}年 {ln['流年']} {ln['十神']:4s} | {ln['断语']}\n"
 
-        return ming_shu, liu_nian_text
+        # 增强：真太阳时 + 大运排盘 + 修复标记
+        fix_details = format_all(calc, lang=ming_shu_lang)
+
+        return ming_shu, liu_nian_text, fix_details
     except Exception as e:
         import traceback
         error_msg = f"Error: {str(e)}\n{traceback.format_exc()}"
-        return error_msg, ""
+        return error_msg, "", error_msg
 
 def get_countries(continent, lang):
     """根据选择的大洲获取国家列表"""
@@ -262,6 +268,9 @@ with gr.Blocks(title="八字计算器 / Bazi Calculator") as demo:
             liu_nian_label = gr.Markdown("### " + LANG_ZH["liu_nian"])
             output_liu = gr.Textbox(lines=12, label="", interactive=False, show_label=False)
 
+            fix_label = gr.Markdown("### " + LANG_ZH["fix_details"])
+            output_fix = gr.Textbox(lines=30, label="", interactive=False, show_label=False)
+
     def update_countries(continent, lang):
         lang_code = 'en' if lang == "English" else 'zh'
         continent_zh = translate_continent_to_zh(continent) if lang_code == 'en' else continent
@@ -334,6 +343,7 @@ with gr.Blocks(title="八字计算器 / Bazi Calculator") as demo:
                 gr.update(value=LANG_EN["calculate"]),
                 gr.update(value="### " + LANG_EN["ming_shu"]),
                 gr.update(value="### " + LANG_EN["liu_nian"]),
+                gr.update(value="### " + LANG_EN["fix_details"]),
                 gr.update(value=LANG_EN["title"]),
                 gr.update(value=LANG_EN["subtitle"])
             ]
@@ -353,6 +363,7 @@ with gr.Blocks(title="八字计算器 / Bazi Calculator") as demo:
                 gr.update(value=LANG_ZH["calculate"]),
                 gr.update(value="### " + LANG_ZH["ming_shu"]),
                 gr.update(value="### " + LANG_ZH["liu_nian"]),
+                gr.update(value="### " + LANG_ZH["fix_details"]),
                 gr.update(value=LANG_ZH["title"]),
                 gr.update(value=LANG_ZH["subtitle"])
             ]
@@ -369,6 +380,7 @@ with gr.Blocks(title="八字计算器 / Bazi Calculator") as demo:
             btn,
             ming_shu_label,
             liu_nian_label,
+            fix_label,
             title_text,
             subtitle_text
         ]
@@ -377,7 +389,7 @@ with gr.Blocks(title="八字计算器 / Bazi Calculator") as demo:
     btn.click(
         fn=calculate_bazi,
         inputs=[year, month, day, hour, minute, gender, continent, country, city, lang_dropdown],
-        outputs=[output_ming, output_liu]
+        outputs=[output_ming, output_liu, output_fix]
     )
 
 if __name__ == "__main__":
