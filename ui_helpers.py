@@ -22,6 +22,10 @@ FIXES_ZH = [
     ("将星表", "按三合局帝旺重排，12 支各一键（旧版重复键被 Python 覆盖）"),
     ("天乙贵人", "查全四柱地支（旧版只查年支/日支，漏月支时支）"),
     ("日柱校验", "接入可选 CSV 交叉校验（日柱公式本身经独立验证正确）"),
+    ("可选依赖", "lunarcalendar 改 try/except 可选导入，未安装也能运行核心算法"),
+    ("验证脚本", "批量验证改检验传统起运算法，数据缺失时优雅降级"),
+    ("文档与许可", "README 对齐实际仓库；补 MIT LICENSE"),
+    ("测试与 CI", "新增 pytest 套件、回归脚本与 GitHub Actions CI"),
 ]
 FIXES_EN = [
     ("Solar terms", "Month/year pillars use Meeus solar-longitude algorithm (12 jie, <7min error) instead of hardcoded dates"),
@@ -33,6 +37,10 @@ FIXES_EN = [
     ("Jiang Xing table", "Rebuilt by trine prosperity; old duplicate keys were silently overwritten"),
     ("Tian Yi Noble", "Checks all four branches (old code only checked year/day branches)"),
     ("Day pillar check", "Optional CSV cross-check (the day-pillar formula itself verified correct)"),
+    ("Optional dependency", "lunarcalendar is now optional (try/except import); core works without it"),
+    ("Validation script", "Checks traditional qi-yun algorithm; degrades gracefully without data"),
+    ("Docs & license", "README aligned with actual repo; MIT LICENSE added"),
+    ("Tests & CI", "pytest suite, regression script and GitHub Actions CI added"),
 ]
 
 
@@ -88,12 +96,12 @@ def format_da_yun(calc, lang="zh"):
 def format_fix_badge(lang="zh"):
     """修复标记：列出本次合并的 13 项修复。"""
     if lang == "en":
-        lines = ["【✅ Accuracy fixes applied (v2)】"]
+        lines = [f"【✅ Accuracy fixes applied (v2) — {len(FIXES_EN)} items】"]
         for title, desc in FIXES_EN:
             lines.append(f"  ✔ {title}: {desc}")
         lines.append("  Note: day-pillar formula was independently verified correct and left unchanged.")
         return "\n".join(lines) + "\n"
-    lines = ["【✅ 已应用算法修复（v2）】"]
+    lines = [f"【✅ 已应用算法修复（v2）— 共 {len(FIXES_ZH)} 项】"]
     for title, desc in FIXES_ZH:
         lines.append(f"  ✔ {title}：{desc}")
     lines.append("  注：日柱公式经独立验证正确，未改动。")
