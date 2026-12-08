@@ -17,6 +17,7 @@ from city_data import (
 LANG_EN = {
     "title": "🧧 Bazi Calculator",
     "subtitle": "Integrating 'Yuan Hai Zi Ping', 'San Ming Tong Hui', 'Di Tian Sui'",
+    "version_badge": "**v2 · 13 fixes applied** (accurate jieqi / qi-yun / equation-of-time)",
     "birth_info": "Birth Information",
     "year": "Year",
     "month": "Month",
@@ -33,7 +34,7 @@ LANG_EN = {
     "calculate": "🧭 Calculate",
     "ming_shu": "BaZi Report",
     "liu_nian": "Yearly Analysis",
-    "fix_details": "Correction Details (True Solar Time / Da Yun / Fixes)",
+    "fix_details": "Correction Details (True Solar Time / Da Yun / 13 fixes)",
     "language": "Language",
     "chinese": "中文",
     "english": "English",
@@ -49,6 +50,7 @@ LANG_EN = {
 LANG_ZH = {
     "title": "🧧 八字计算器",
     "subtitle": "融合《渊海子平》《三命通会》《滴天髓》三书体系",
+    "version_badge": "**v2 · 已应用 13 项修复**（精确节气 / 起运 / 均时差）",
     "birth_info": "出生信息",
     "year": "年",
     "month": "月",
@@ -65,7 +67,7 @@ LANG_ZH = {
     "calculate": "🧭 排盘",
     "ming_shu": "命书",
     "liu_nian": "流年分析",
-    "fix_details": "修正详情（真太阳时 / 大运 / 修复标记）",
+    "fix_details": "修正详情（真太阳时 / 大运 / 13 项修复）",
     "language": "语言",
     "chinese": "中文",
     "english": "English",
@@ -217,7 +219,23 @@ with gr.Blocks(title="八字计算器 / Bazi Calculator") as demo:
             interactive=True
         )
 
+    # 样式增强：给「修正详情」区块一个浅绿卡片外观 + 版本号徽章
+    gr.HTML("""
+    <style>
+      .fix-card textarea {
+        background: #eef7ee !important;
+        border-left: 4px solid #4caf50 !important;
+        font-family: Consolas, 'Microsoft YaHei', monospace !important;
+        font-size: 12.5px !important;
+        line-height: 1.55 !important;
+      }
+      .fix-card label { color: #2e7d32 !important; font-weight: 600 !important; }
+      .version-badge span { color: #2e7d32 !important; font-size: 0.85em !important; }
+    </style>
+    """)
+
     title_text = gr.Markdown(LANG_ZH["title"])
+    version_text = gr.Markdown(LANG_ZH["version_badge"], elem_classes="version-badge")
     subtitle_text = gr.Markdown(LANG_ZH["subtitle"])
 
     with gr.Row():
@@ -269,7 +287,10 @@ with gr.Blocks(title="八字计算器 / Bazi Calculator") as demo:
             output_liu = gr.Textbox(lines=12, label="", interactive=False, show_label=False)
 
             fix_label = gr.Markdown("### " + LANG_ZH["fix_details"])
-            output_fix = gr.Textbox(lines=30, label="", interactive=False, show_label=False)
+            output_fix = gr.Textbox(
+                lines=30, label="", interactive=False, show_label=False,
+                elem_classes="fix-card"
+            )
 
     def update_countries(continent, lang):
         lang_code = 'en' if lang == "English" else 'zh'
@@ -345,6 +366,7 @@ with gr.Blocks(title="八字计算器 / Bazi Calculator") as demo:
                 gr.update(value="### " + LANG_EN["liu_nian"]),
                 gr.update(value="### " + LANG_EN["fix_details"]),
                 gr.update(value=LANG_EN["title"]),
+                gr.update(value=LANG_EN["version_badge"]),
                 gr.update(value=LANG_EN["subtitle"])
             ]
         else:
@@ -365,6 +387,7 @@ with gr.Blocks(title="八字计算器 / Bazi Calculator") as demo:
                 gr.update(value="### " + LANG_ZH["liu_nian"]),
                 gr.update(value="### " + LANG_ZH["fix_details"]),
                 gr.update(value=LANG_ZH["title"]),
+                gr.update(value=LANG_ZH["version_badge"]),
                 gr.update(value=LANG_ZH["subtitle"])
             ]
 
@@ -382,6 +405,7 @@ with gr.Blocks(title="八字计算器 / Bazi Calculator") as demo:
             liu_nian_label,
             fix_label,
             title_text,
+            version_text,
             subtitle_text
         ]
     )

@@ -40,10 +40,12 @@ input,select{{width:100%;padding:8px;border:1px solid #dcdce6;border-radius:8px;
 h3{{margin:0 0 10px;color:#6c63ff}}
 pre{{white-space:pre-wrap;word-break:break-all;font-size:13px;line-height:1.6;margin:0}}
 .badge{{background:#eef7ee;border-left:4px solid #4caf50;padding:10px;font-size:13px}}
+.badge h3{{color:#2e7d32}}
+.version{{background:#eef7ee;color:#2e7d32;display:inline-block;padding:5px 10px;border-radius:6px;font-size:13px;margin:6px 0}}
 </style></head><body>
 <div class="wrap">
 <div class="left">
-<h3>🧧 八字计算器</h3><small>融合《渊海子平》《三命通会》《滴天髓》三书体系</small>
+<h3>🧧 八字计算器</h3><div class="version">v2 · 已应用 13 项修复（精确节气 / 起运 / 均时差）</div><small>融合《渊海子平》《三命通会》《滴天髓》三书体系</small>
 <label>年</label><input value="1990"><label>月</label><input value="5">
 <label>日</label><input value="15"><label>时（24小时制）</label><input value="12">
 <label>分</label><input value="30"><label>性别</label><select><option>男</option></select>
